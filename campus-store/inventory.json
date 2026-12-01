@@ -1,0 +1,98 @@
+{
+  "products": [
+    {
+      "id": "hoodie-classic",
+      "name": "Campus Classic Hoodie",
+      "category": "hoodies",
+      "description": "Heavyweight pullover hoodie with embroidered campus logo. 80% cotton, 20% polyester.",
+      "price": 49.99,
+      "variants": [
+        { "name": "S", "attribute": "size" },
+        { "name": "M", "attribute": "size" },
+        { "name": "L", "attribute": "size" },
+        { "name": "XL", "attribute": "size" },
+        { "name": "XXL", "attribute": "size" }
+      ],
+      "stock": {
+        "S": 12,
+        "M": 0,
+        "L": 25,
+        "XL": 8,
+        "XXL": 3
+      }
+    },
+    {
+      "id": "hoodie-zip",
+      "name": "Campus Zip-Up Hoodie",
+      "category": "hoodies",
+      "description": "Full-zip hoodie with front pockets and campus logo on the chest. 75% cotton, 25% polyester.",
+      "price": 54.99,
+      "variants": [
+        { "name": "S", "attribute": "size" },
+        { "name": "M", "attribute": "size" },
+        { "name": "L", "attribute": "size" },
+        { "name": "XL", "attribute": "size" }
+      ],
+      "stock": {
+        "S": 5,
+        "M": 14,
+        "L": 0,
+        "XL": 7
+      }
+    },
+    {
+      "id": "cap-snapback",
+      "name": "Campus Snapback Cap",
+      "category": "caps",
+      "description": "Structured snapback cap with flat brim and embroidered campus logo. One size fits most.",
+      "price": 24.99,
+      "variants": [
+        { "name": "one-size", "attribute": "size" }
+      ],
+      "stock": {
+        "one-size": 42
+      }
+    },
+    {
+      "id": "cap-dad",
+      "name": "Campus Dad Cap",
+      "category": "caps",
+      "description": "Unstructured dad cap with adjustable strap and embroidered campus logo. One size fits most.",
+      "price": 19.99,
+      "variants": [
+        { "name": "one-size", "attribute": "size" }
+      ],
+      "stock": {
+        "one-size": 0
+      }
+    },
+    {
+      "id": "notebook-a5",
+      "name": "Campus Notebook A5",
+      "category": "notebooks",
+      "description": "A5 ruled notebook with campus-branded cover. 200 pages, lay-flat binding.",
+      "price": 9.99,
+      "variants": [
+        { "name": "ruled", "attribute": "style" },
+        { "name": "dotted", "attribute": "style" }
+      ],
+      "stock": {
+        "ruled": 60,
+        "dotted": 18
+      }
+    },
+    {
+      "id": "notebook-a4",
+      "name": "Campus Notebook A4",
+      "category": "notebooks",
+      "description": "A4 ruled notebook with campus-branded cover. 160 pages, spiral binding.",
+      "price": 12.99,
+      "variants": [
+        { "name": "ruled", "attribute": "style" }
+      ],
+      "stock": {
+        "ruled": 34
+      }
+    }
+  ]
+}

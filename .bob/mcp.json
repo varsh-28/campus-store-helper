@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "campus-store": {
+      "command": "python",
+      "args": ["D:/campus-store/server.py"]
+    }
+  }
+}
