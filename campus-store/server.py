@@ -4,7 +4,10 @@
 import json
 from pathlib import Path
 
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.mcpserver import MCPServer as FastMCP  # mcp v2
+except ImportError:
+    from mcp.server.fastmcp import FastMCP  # mcp v1
 
 # ---------------------------------------------------------------------------
 # Load inventory
