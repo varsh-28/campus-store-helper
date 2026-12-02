@@ -1,8 +1,9 @@
 {
   "mcpServers": {
     "campus-store": {
-      "command": "python",
-      "args": ["D:/campus-store/server.py"]
+      "command": "C:\\Users\\HP\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+      "args": ["C:\\Users\\HP\\.bob\\playground\\campus-store\\server.py"],
+      "groups": ["campus-store-helper"]
     }
   }
 }
