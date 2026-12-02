@@ -6,19 +6,34 @@
       "category": "hoodies",
       "description": "Heavyweight pullover hoodie with embroidered campus logo. 80% cotton, 20% polyester.",
       "price": 49.99,
+      "bulk_price": { "quantity": 10, "price": 42.99 },
+      "member_price": 44.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "HDC-001",
+      "image_url": "https://campus-store.example.com/images/hoodie-classic.jpg",
+      "rating": 4.7,
+      "tags": ["bestseller", "cotton", "pullover"],
+      "related_products": ["hoodie-zip", "tshirt-logo"],
       "variants": [
-        { "name": "S", "attribute": "size" },
-        { "name": "M", "attribute": "size" },
-        { "name": "L", "attribute": "size" },
-        { "name": "XL", "attribute": "size" },
-        { "name": "XXL", "attribute": "size" }
+        { "name": "S-Black",  "attribute": "size-colour" },
+        { "name": "M-Black",  "attribute": "size-colour" },
+        { "name": "L-Black",  "attribute": "size-colour" },
+        { "name": "XL-Black", "attribute": "size-colour" },
+        { "name": "XXL-Black","attribute": "size-colour" },
+        { "name": "S-Navy",   "attribute": "size-colour" },
+        { "name": "M-Navy",   "attribute": "size-colour" },
+        { "name": "L-Navy",   "attribute": "size-colour" },
+        { "name": "XL-Navy",  "attribute": "size-colour" },
+        { "name": "S-Grey",   "attribute": "size-colour" },
+        { "name": "M-Grey",   "attribute": "size-colour" },
+        { "name": "L-Grey",   "attribute": "size-colour" },
+        { "name": "XL-Grey",  "attribute": "size-colour" }
       ],
       "stock": {
-        "S": 12,
-        "M": 0,
-        "L": 25,
-        "XL": 8,
-        "XXL": 3
+        "S-Black": 12, "M-Black": 0,  "L-Black": 25, "XL-Black": 8, "XXL-Black": 3,
+        "S-Navy":  7,  "M-Navy":  10, "L-Navy":  5,  "XL-Navy":  2,
+        "S-Grey":  4,  "M-Grey":  9,  "L-Grey":  6,  "XL-Grey":  1
       }
     },
     {
@@ -27,17 +42,113 @@
       "category": "hoodies",
       "description": "Full-zip hoodie with front pockets and campus logo on the chest. 75% cotton, 25% polyester.",
       "price": 54.99,
+      "bulk_price": { "quantity": 10, "price": 46.99 },
+      "member_price": 49.99,
+      "sale_price": 44.99,
+      "sale_ends": "2026-12-31",
+      "sku": "HDZ-001",
+      "image_url": "https://campus-store.example.com/images/hoodie-zip.jpg",
+      "rating": 4.5,
+      "tags": ["sale", "zip", "pockets"],
+      "related_products": ["hoodie-classic"],
       "variants": [
-        { "name": "S", "attribute": "size" },
-        { "name": "M", "attribute": "size" },
-        { "name": "L", "attribute": "size" },
-        { "name": "XL", "attribute": "size" }
+        { "name": "S-Black",  "attribute": "size-colour" },
+        { "name": "M-Black",  "attribute": "size-colour" },
+        { "name": "L-Black",  "attribute": "size-colour" },
+        { "name": "XL-Black", "attribute": "size-colour" },
+        { "name": "S-Navy",   "attribute": "size-colour" },
+        { "name": "M-Navy",   "attribute": "size-colour" },
+        { "name": "L-Navy",   "attribute": "size-colour" },
+        { "name": "XL-Navy",  "attribute": "size-colour" }
       ],
       "stock": {
-        "S": 5,
-        "M": 14,
-        "L": 0,
-        "XL": 7
+        "S-Black": 5, "M-Black": 14, "L-Black": 0, "XL-Black": 7,
+        "S-Navy":  3, "M-Navy":  8,  "L-Navy":  2, "XL-Navy":  4
+      }
+    },
+    {
+      "id": "tshirt-logo",
+      "name": "Campus Logo T-Shirt",
+      "category": "apparel",
+      "description": "Classic fit crew-neck t-shirt with printed campus logo. 100% combed cotton.",
+      "price": 24.99,
+      "bulk_price": { "quantity": 10, "price": 19.99 },
+      "member_price": 21.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "TSL-001",
+      "image_url": "https://campus-store.example.com/images/tshirt-logo.jpg",
+      "rating": 4.4,
+      "tags": ["cotton", "crew-neck", "new"],
+      "related_products": ["hoodie-classic", "sweatpants-campus"],
+      "variants": [
+        { "name": "S-White",  "attribute": "size-colour" },
+        { "name": "M-White",  "attribute": "size-colour" },
+        { "name": "L-White",  "attribute": "size-colour" },
+        { "name": "XL-White", "attribute": "size-colour" },
+        { "name": "S-Black",  "attribute": "size-colour" },
+        { "name": "M-Black",  "attribute": "size-colour" },
+        { "name": "L-Black",  "attribute": "size-colour" },
+        { "name": "XL-Black", "attribute": "size-colour" }
+      ],
+      "stock": {
+        "S-White": 20, "M-White": 15, "L-White": 10, "XL-White": 5,
+        "S-Black": 18, "M-Black": 12, "L-Black": 8,  "XL-Black": 3
+      }
+    },
+    {
+      "id": "sweatpants-campus",
+      "name": "Campus Sweatpants",
+      "category": "apparel",
+      "description": "Comfortable fleece sweatpants with elastic waistband and campus logo on the left leg. 80% cotton, 20% polyester.",
+      "price": 39.99,
+      "bulk_price": { "quantity": 10, "price": 33.99 },
+      "member_price": 35.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "SWP-001",
+      "image_url": "https://campus-store.example.com/images/sweatpants-campus.jpg",
+      "rating": 4.3,
+      "tags": ["fleece", "comfortable", "new"],
+      "related_products": ["hoodie-classic", "tshirt-logo"],
+      "variants": [
+        { "name": "S-Grey",  "attribute": "size-colour" },
+        { "name": "M-Grey",  "attribute": "size-colour" },
+        { "name": "L-Grey",  "attribute": "size-colour" },
+        { "name": "XL-Grey", "attribute": "size-colour" },
+        { "name": "S-Black",  "attribute": "size-colour" },
+        { "name": "M-Black",  "attribute": "size-colour" },
+        { "name": "L-Black",  "attribute": "size-colour" },
+        { "name": "XL-Black", "attribute": "size-colour" }
+      ],
+      "stock": {
+        "S-Grey": 10, "M-Grey": 8, "L-Grey": 6, "XL-Grey": 2,
+        "S-Black": 9, "M-Black": 7, "L-Black": 4, "XL-Black": 1
+      }
+    },
+    {
+      "id": "jacket-campus",
+      "name": "Campus Varsity Jacket",
+      "category": "apparel",
+      "description": "Classic varsity jacket with snap buttons, ribbed cuffs and hem, and embroidered campus logo on the back.",
+      "price": 89.99,
+      "bulk_price": { "quantity": 5, "price": 79.99 },
+      "member_price": 79.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "JKV-001",
+      "image_url": "https://campus-store.example.com/images/jacket-campus.jpg",
+      "rating": 4.8,
+      "tags": ["bestseller", "varsity", "premium"],
+      "related_products": ["hoodie-zip", "tshirt-logo"],
+      "variants": [
+        { "name": "S-Black-Gold",  "attribute": "size-colour" },
+        { "name": "M-Black-Gold",  "attribute": "size-colour" },
+        { "name": "L-Black-Gold",  "attribute": "size-colour" },
+        { "name": "XL-Black-Gold", "attribute": "size-colour" }
+      ],
+      "stock": {
+        "S-Black-Gold": 4, "M-Black-Gold": 6, "L-Black-Gold": 5, "XL-Black-Gold": 2
       }
     },
     {
@@ -46,11 +157,22 @@
       "category": "caps",
       "description": "Structured snapback cap with flat brim and embroidered campus logo. One size fits most.",
       "price": 24.99,
+      "bulk_price": { "quantity": 10, "price": 19.99 },
+      "member_price": 21.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "CPS-001",
+      "image_url": "https://campus-store.example.com/images/cap-snapback.jpg",
+      "rating": 4.6,
+      "tags": ["bestseller", "snapback", "flat-brim"],
+      "related_products": ["cap-dad", "tshirt-logo"],
       "variants": [
-        { "name": "one-size", "attribute": "size" }
+        { "name": "Black",   "attribute": "colour" },
+        { "name": "Navy",    "attribute": "colour" },
+        { "name": "White",   "attribute": "colour" }
       ],
       "stock": {
-        "one-size": 42
+        "Black": 42, "Navy": 18, "White": 11
       }
     },
     {
@@ -59,39 +181,298 @@
       "category": "caps",
       "description": "Unstructured dad cap with adjustable strap and embroidered campus logo. One size fits most.",
       "price": 19.99,
+      "bulk_price": { "quantity": 10, "price": 15.99 },
+      "member_price": 16.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "CPD-001",
+      "image_url": "https://campus-store.example.com/images/cap-dad.jpg",
+      "rating": 4.2,
+      "tags": ["dad-cap", "adjustable"],
+      "related_products": ["cap-snapback"],
       "variants": [
-        { "name": "one-size", "attribute": "size" }
+        { "name": "Black",  "attribute": "colour" },
+        { "name": "Khaki",  "attribute": "colour" },
+        { "name": "White",  "attribute": "colour" }
       ],
       "stock": {
-        "one-size": 0
+        "Black": 0, "Khaki": 7, "White": 3
       }
     },
     {
       "id": "notebook-a5",
       "name": "Campus Notebook A5",
-      "category": "notebooks",
-      "description": "A5 ruled notebook with campus-branded cover. 200 pages, lay-flat binding.",
+      "category": "stationery",
+      "description": "A5 notebook with campus-branded cover. 200 pages, lay-flat binding.",
       "price": 9.99,
+      "bulk_price": { "quantity": 10, "price": 7.99 },
+      "member_price": 8.49,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "NBA5-001",
+      "image_url": "https://campus-store.example.com/images/notebook-a5.jpg",
+      "rating": 4.5,
+      "tags": ["stationery", "lay-flat", "bestseller"],
+      "related_products": ["notebook-a4", "pen-set"],
       "variants": [
-        { "name": "ruled", "attribute": "style" },
-        { "name": "dotted", "attribute": "style" }
+        { "name": "ruled",  "attribute": "style" },
+        { "name": "dotted", "attribute": "style" },
+        { "name": "blank",  "attribute": "style" }
       ],
       "stock": {
-        "ruled": 60,
-        "dotted": 18
+        "ruled": 60, "dotted": 18, "blank": 25
       }
     },
     {
       "id": "notebook-a4",
       "name": "Campus Notebook A4",
-      "category": "notebooks",
-      "description": "A4 ruled notebook with campus-branded cover. 160 pages, spiral binding.",
+      "category": "stationery",
+      "description": "A4 notebook with campus-branded cover. 160 pages, spiral binding.",
       "price": 12.99,
+      "bulk_price": { "quantity": 10, "price": 10.49 },
+      "member_price": 10.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "NBA4-001",
+      "image_url": "https://campus-store.example.com/images/notebook-a4.jpg",
+      "rating": 4.4,
+      "tags": ["stationery", "spiral", "a4"],
+      "related_products": ["notebook-a5", "pen-set"],
       "variants": [
-        { "name": "ruled", "attribute": "style" }
+        { "name": "ruled",  "attribute": "style" },
+        { "name": "dotted", "attribute": "style" }
       ],
       "stock": {
-        "ruled": 34
+        "ruled": 34, "dotted": 20
+      }
+    },
+    {
+      "id": "pen-set",
+      "name": "Campus Pen Set",
+      "category": "stationery",
+      "description": "Set of 5 ballpoint pens with campus logo. Smooth ink, medium tip. Available in blue or black ink.",
+      "price": 7.99,
+      "bulk_price": { "quantity": 10, "price": 5.99 },
+      "member_price": 6.49,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "PNS-001",
+      "image_url": "https://campus-store.example.com/images/pen-set.jpg",
+      "rating": 4.1,
+      "tags": ["stationery", "pens", "new"],
+      "related_products": ["notebook-a5", "notebook-a4"],
+      "variants": [
+        { "name": "blue-ink",  "attribute": "colour" },
+        { "name": "black-ink", "attribute": "colour" }
+      ],
+      "stock": {
+        "blue-ink": 45, "black-ink": 38
+      }
+    },
+    {
+      "id": "highlighter-set",
+      "name": "Campus Highlighter Set",
+      "category": "stationery",
+      "description": "Set of 4 fluorescent highlighters with campus-branded packaging.",
+      "price": 5.99,
+      "bulk_price": { "quantity": 10, "price": 4.49 },
+      "member_price": 4.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "HLS-001",
+      "image_url": "https://campus-store.example.com/images/highlighter-set.jpg",
+      "rating": 4.0,
+      "tags": ["stationery", "highlighters"],
+      "related_products": ["pen-set", "notebook-a5"],
+      "variants": [
+        { "name": "one-size", "attribute": "size" }
+      ],
+      "stock": {
+        "one-size": 55
+      }
+    },
+    {
+      "id": "bottle-water",
+      "name": "Campus Water Bottle",
+      "category": "drinkware",
+      "description": "Double-wall insulated stainless steel water bottle. Keeps drinks cold 24hrs, hot 12hrs. 500ml.",
+      "price": 29.99,
+      "bulk_price": { "quantity": 5, "price": 24.99 },
+      "member_price": 26.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "BTW-001",
+      "image_url": "https://campus-store.example.com/images/bottle-water.jpg",
+      "rating": 4.9,
+      "tags": ["bestseller", "insulated", "eco-friendly"],
+      "related_products": ["mug-campus", "tote-bag"],
+      "variants": [
+        { "name": "Black",  "attribute": "colour" },
+        { "name": "Silver", "attribute": "colour" },
+        { "name": "Navy",   "attribute": "colour" }
+      ],
+      "stock": {
+        "Black": 30, "Silver": 22, "Navy": 15
+      }
+    },
+    {
+      "id": "mug-campus",
+      "name": "Campus Ceramic Mug",
+      "category": "drinkware",
+      "description": "350ml ceramic mug with campus logo. Microwave and dishwasher safe.",
+      "price": 14.99,
+      "bulk_price": { "quantity": 10, "price": 11.99 },
+      "member_price": 12.99,
+      "sale_price": 11.99,
+      "sale_ends": "2026-12-15",
+      "sku": "MGC-001",
+      "image_url": "https://campus-store.example.com/images/mug-campus.jpg",
+      "rating": 4.6,
+      "tags": ["sale", "ceramic", "dishwasher-safe"],
+      "related_products": ["bottle-water"],
+      "variants": [
+        { "name": "White", "attribute": "colour" },
+        { "name": "Black", "attribute": "colour" }
+      ],
+      "stock": {
+        "White": 40, "Black": 25
+      }
+    },
+    {
+      "id": "tote-bag",
+      "name": "Campus Tote Bag",
+      "category": "accessories",
+      "description": "Heavy-duty canvas tote bag with campus logo. Reinforced handles, internal zip pocket. 15L capacity.",
+      "price": 19.99,
+      "bulk_price": { "quantity": 10, "price": 15.99 },
+      "member_price": 16.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "TBG-001",
+      "image_url": "https://campus-store.example.com/images/tote-bag.jpg",
+      "rating": 4.7,
+      "tags": ["eco-friendly", "canvas", "bestseller"],
+      "related_products": ["bottle-water", "notebook-a4"],
+      "variants": [
+        { "name": "Natural", "attribute": "colour" },
+        { "name": "Black",   "attribute": "colour" }
+      ],
+      "stock": {
+        "Natural": 35, "Black": 20
+      }
+    },
+    {
+      "id": "lanyard-campus",
+      "name": "Campus Lanyard",
+      "category": "accessories",
+      "description": "Polyester lanyard with campus logo print, safety breakaway clip, and ID card holder.",
+      "price": 6.99,
+      "bulk_price": { "quantity": 20, "price": 4.99 },
+      "member_price": 5.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "LNY-001",
+      "image_url": "https://campus-store.example.com/images/lanyard-campus.jpg",
+      "rating": 4.3,
+      "tags": ["id-holder", "breakaway", "new"],
+      "related_products": ["tote-bag"],
+      "variants": [
+        { "name": "Black", "attribute": "colour" },
+        { "name": "Navy",  "attribute": "colour" },
+        { "name": "Red",   "attribute": "colour" }
+      ],
+      "stock": {
+        "Black": 80, "Navy": 60, "Red": 45
+      }
+    },
+    {
+      "id": "keychain-campus",
+      "name": "Campus Keychain",
+      "category": "accessories",
+      "description": "Metal keychain with enamel campus logo charm.",
+      "price": 4.99,
+      "bulk_price": { "quantity": 20, "price": 3.49 },
+      "member_price": 3.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "KCH-001",
+      "image_url": "https://campus-store.example.com/images/keychain-campus.jpg",
+      "rating": 4.2,
+      "tags": ["gift", "metal", "enamel"],
+      "related_products": ["lanyard-campus"],
+      "variants": [
+        { "name": "Gold",   "attribute": "finish" },
+        { "name": "Silver", "attribute": "finish" }
+      ],
+      "stock": {
+        "Gold": 100, "Silver": 85
+      }
+    },
+    {
+      "id": "usb-drive",
+      "name": "Campus USB Drive 32GB",
+      "category": "tech",
+      "description": "32GB USB 3.0 flash drive with campus logo. Compact design with keyring loop.",
+      "price": 17.99,
+      "bulk_price": { "quantity": 10, "price": 13.99 },
+      "member_price": 15.49,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "USB-001",
+      "image_url": "https://campus-store.example.com/images/usb-drive.jpg",
+      "rating": 4.5,
+      "tags": ["tech", "usb3", "32gb"],
+      "related_products": ["mousepad-campus"],
+      "variants": [
+        { "name": "one-size", "attribute": "size" }
+      ],
+      "stock": {
+        "one-size": 50
+      }
+    },
+    {
+      "id": "mousepad-campus",
+      "name": "Campus Mousepad",
+      "category": "tech",
+      "description": "Large desk mousepad with campus logo. Non-slip rubber base, smooth fabric surface. 40x30cm.",
+      "price": 12.99,
+      "bulk_price": { "quantity": 10, "price": 9.99 },
+      "member_price": 10.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "MPS-001",
+      "image_url": "https://campus-store.example.com/images/mousepad-campus.jpg",
+      "rating": 4.4,
+      "tags": ["tech", "desk", "non-slip"],
+      "related_products": ["usb-drive"],
+      "variants": [
+        { "name": "Black", "attribute": "colour" },
+        { "name": "Grey",  "attribute": "colour" }
+      ],
+      "stock": {
+        "Black": 28, "Grey": 15
+      }
+    },
+    {
+      "id": "sticker-pack",
+      "name": "Campus Sticker Pack",
+      "category": "accessories",
+      "description": "Pack of 10 vinyl stickers featuring campus logos, mascots, and slogans. Weatherproof.",
+      "price": 3.99,
+      "bulk_price": { "quantity": 20, "price": 2.99 },
+      "member_price": 2.99,
+      "sale_price": null,
+      "sale_ends": null,
+      "sku": "STK-001",
+      "image_url": "https://campus-store.example.com/images/sticker-pack.jpg",
+      "rating": 4.8,
+      "tags": ["gift", "vinyl", "weatherproof", "bestseller"],
+      "related_products": ["keychain-campus", "lanyard-campus"],
+      "variants": [
+        { "name": "one-size", "attribute": "size" }
+      ],
+      "stock": {
+        "one-size": 120
       }
     }
   ]

@@ -52,6 +52,7 @@ def search_products(query: str) -> str:
             product["name"],
             product["category"],
             product.get("description", ""),
+            " ".join(product.get("tags", [])),
         ]).lower()
         if q in searchable:
             results.append({
@@ -59,6 +60,7 @@ def search_products(query: str) -> str:
                 "name": product["name"],
                 "category": product["category"],
                 "variants": [v["name"] for v in product.get("variants", [])],
+                "tags": product.get("tags", []),
             })
     return json.dumps(results, indent=2)
 
@@ -80,7 +82,6 @@ def get_product_stock(product_id: str, variant: str = "") -> str:
             stock: dict[str, int] = product.get("stock", {})
             if variant:
                 v = variant.strip()
-                # Exact match first, then case-insensitive fallback
                 matched_key = v if v in stock else next(
                     (k for k in stock if k.lower() == v.lower()), None
                 )
@@ -93,7 +94,6 @@ def get_product_stock(product_id: str, variant: str = "") -> str:
                     "stock_level": stock[matched_key],
                     "in_stock": stock[matched_key] > 0,
                 })
-            # All variants
             return json.dumps({
                 "product_id": product["id"],
                 "product_name": product["name"],
@@ -105,9 +105,10 @@ def get_product_stock(product_id: str, variant: str = "") -> str:
 
 @mcp.tool()
 def get_product_info(product_id: str) -> str:
-    """Return full details for a product: name, category, description, price, and variants.
+    """Return full details for a product: name, category, description, price, variants,
+    pricing tiers, rating, tags, and related products.
 
-    Use when a customer asks about sizing options, price, or product description.
+    Use when a customer asks about sizing options, price, discounts, or product description.
 
     Args:
         product_id: Product ID as returned by search_products.
@@ -117,13 +118,111 @@ def get_product_info(product_id: str) -> str:
         if product["id"].lower() == pid:
             return json.dumps({
                 "id": product["id"],
+                "sku": product.get("sku"),
                 "name": product["name"],
                 "category": product["category"],
                 "description": product.get("description", ""),
                 "price": product.get("price"),
+                "member_price": product.get("member_price"),
+                "bulk_price": product.get("bulk_price"),
+                "sale_price": product.get("sale_price"),
+                "sale_ends": product.get("sale_ends"),
+                "rating": product.get("rating"),
+                "tags": product.get("tags", []),
                 "variants": product.get("variants", []),
+                "related_products": product.get("related_products", []),
+                "image_url": product.get("image_url"),
             }, indent=2)
     return json.dumps({"error": f"Product '{product_id}' not found."})
+
+
+@mcp.tool()
+def list_categories() -> str:
+    """Return all distinct product categories available in the campus store.
+
+    Use this to discover what types of products are sold before searching.
+    """
+    categories: dict[str, int] = {}
+    for product in load_inventory():
+        cat = product["category"]
+        categories[cat] = categories.get(cat, 0) + 1
+    return json.dumps(
+        [{"category": cat, "product_count": count} for cat, count in sorted(categories.items())],
+        indent=2,
+    )
+
+
+@mcp.tool()
+def get_products_by_category(category: str) -> str:
+    """Return all products in a given category.
+
+    Args:
+        category: Category name, e.g. 'hoodies', 'apparel', 'stationery', 'drinkware',
+                  'accessories', 'tech', 'caps'.
+    """
+    cat = category.lower().strip()
+    results = []
+    for product in load_inventory():
+        if product["category"].lower() == cat:
+            results.append({
+                "id": product["id"],
+                "name": product["name"],
+                "price": product.get("price"),
+                "sale_price": product.get("sale_price"),
+                "rating": product.get("rating"),
+                "variants": [v["name"] for v in product.get("variants", [])],
+                "tags": product.get("tags", []),
+            })
+    if not results:
+        return json.dumps({"error": f"No products found in category '{category}'."})
+    return json.dumps(results, indent=2)
+
+
+@mcp.tool()
+def get_low_stock(threshold: int = 5) -> str:
+    """Return all product variants whose stock level is at or below the threshold.
+
+    Use to identify items that need restocking soon.
+
+    Args:
+        threshold: Stock level at or below which a variant is considered low stock. Default is 5.
+    """
+    low = []
+    for product in load_inventory():
+        for variant, qty in product.get("stock", {}).items():
+            if qty <= threshold:
+                low.append({
+                    "product_id": product["id"],
+                    "product_name": product["name"],
+                    "variant": variant,
+                    "stock_level": qty,
+                    "in_stock": qty > 0,
+                })
+    low.sort(key=lambda x: x["stock_level"])
+    return json.dumps(low, indent=2)
+
+
+@mcp.tool()
+def get_all_products() -> str:
+    """Return a summary of every product in the campus store.
+
+    Includes ID, name, category, price, rating, and tags for each product.
+    Use when you need a full catalogue overview.
+    """
+    results = []
+    for product in load_inventory():
+        results.append({
+            "id": product["id"],
+            "sku": product.get("sku"),
+            "name": product["name"],
+            "category": product["category"],
+            "price": product.get("price"),
+            "sale_price": product.get("sale_price"),
+            "rating": product.get("rating"),
+            "tags": product.get("tags", []),
+            "variants_count": len(product.get("variants", [])),
+        })
+    return json.dumps(results, indent=2)
 
 
 # ---------------------------------------------------------------------------
