@@ -82,7 +82,7 @@
       "stock": {
         "S-Black": 12,
         "M-Black": 0,
-        "L-Black": 25,
+        "L-Black": 35,
         "XL-Black": 8,
         "XXL-Black": 3,
         "S-Navy": 7,
@@ -1095,4 +1095,3 @@
     }
   ]
 }
-
