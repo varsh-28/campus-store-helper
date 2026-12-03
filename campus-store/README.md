@@ -20,7 +20,7 @@ This project exposes a campus store's product catalogue as a set of AI-callable 
 ```
 campus-store/
 ├── server.py          # MCP server — defines all tools
-├── inventory.json     # Product catalogue (19 products, 7 categories)
+├── inventory.json     # Product catalogue (23 products, 7 categories)
 ├── requirements.txt   # Python dependencies
 └── README.md          # This file
 ```
@@ -77,7 +77,7 @@ print('L-Black stock:', result['stock_level'])
 
 Expected output:
 ```
-Products loaded: 19
+Products loaded: 23
 Hoodie search results: 2
 L-Black stock: 25
 ```
@@ -147,9 +147,9 @@ Ask Bob directly in chat:
 | `apparel` | Campus Logo T-Shirt, Campus Sweatpants, Campus Varsity Jacket |
 | `caps` | Campus Snapback Cap, Campus Dad Cap |
 | `stationery` | Campus Notebook A5, Campus Notebook A4, Campus Pen Set, Campus Highlighter Set |
-| `drinkware` | Campus Water Bottle, Campus Ceramic Mug |
-| `accessories` | Campus Tote Bag, Campus Lanyard, Campus Keychain, Campus Sticker Pack |
-| `tech` | Campus USB Drive 32GB, Campus Mousepad |
+| `drinkware` | Campus Water Bottle 500ml, Campus Water Bottle 1L, Campus Ceramic Mug |
+| `accessories` | Campus Tote Bag, Campus Lanyard, Campus Keychain, Campus Sticker Pack, Campus Backpack 25L, Campus Art Poster |
+| `tech` | Campus USB Drive 32GB, Campus Mousepad, Campus Phone Stand |
 
 Each product includes:
 - Colour and size **variants**
