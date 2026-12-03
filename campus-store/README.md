@@ -113,7 +113,7 @@ Create a file at `.bob/mcp.json` inside the project folder:
 2. Navigate to **MCP**
 3. Click the **🔄 refresh** button
 
-You should see **campus-store** listed with status 🟢 **Connected** and all 7 tools visible.
+You should see **campus-store** listed with status 🟢 **Connected** and all 14 tools visible.
 
 ### Step 3 — Test it
 
@@ -127,6 +127,8 @@ Ask Bob directly in chat:
 
 ## Available Tools
 
+### Read tools
+
 | Tool | Description |
 |------|-------------|
 | `search_products(query)` | Free-text search across name, category, description, and tags |
@@ -136,6 +138,20 @@ Ask Bob directly in chat:
 | `get_products_by_category(category)` | All products in a given category |
 | `get_low_stock(threshold?)` | Variants at or below a stock threshold (default: 5) |
 | `get_all_products()` | Full catalogue summary |
+| `get_sale_items()` | All products currently on sale, sorted by saving % |
+| `get_price_range(min_price?, max_price?)` | Products whose effective price falls within a range |
+| `get_recommended(product_id)` | Related products for a given item |
+| `get_new_arrivals()` | All products tagged as new arrivals |
+| `get_bestsellers()` | All products tagged as bestsellers, sorted by rating |
+
+### Write tools (require API key)
+
+> Set the `CAMPUS_STORE_API_KEY` environment variable before starting the server, then pass the same value as the `api_key` argument.
+
+| Tool | Description |
+|------|-------------|
+| `update_stock(product_id, variant, quantity, api_key)` | Set the stock level for a specific variant |
+| `add_product(product_id, name, category, …, api_key)` | Add a new product to the inventory |
 
 ---
 
