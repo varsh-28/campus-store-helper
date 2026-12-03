@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import logging
+import logging.handlers
 import os
 import re
 import threading
@@ -23,13 +24,12 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 LOG_PATH = Path(__file__).parent / "audit.log"
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(message)s",
-)
+# Rotate at 5 MB, keep 5 backups → max ~25 MB total on disk
 _audit_logger = logging.getLogger("campus-store.audit")
-_audit_handler = logging.FileHandler(LOG_PATH, encoding="utf-8")
+_audit_logger.setLevel(logging.INFO)
+_audit_handler = logging.handlers.RotatingFileHandler(
+    LOG_PATH, maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8"
+)
 _audit_handler.setFormatter(logging.Formatter("%(message)s"))
 _audit_logger.addHandler(_audit_handler)
 _audit_logger.propagate = False  # don't double-log to stderr
@@ -53,11 +53,22 @@ def _audit(tool: str, args: dict, outcome: str, detail: str = "") -> None:
 # Rate limiting  (sliding-window, in-process, thread-safe)
 # ---------------------------------------------------------------------------
 
-# Limits: (max_calls, window_seconds)
+def _env_int(name: str, default: int) -> int:
+    """Read an integer from an env var, falling back to default."""
+    try:
+        return int(os.environ.get(name, default))
+    except (ValueError, TypeError):
+        return default
+
+
+# Limits: (max_calls, window_seconds) — override via environment variables:
+#   CAMPUS_STORE_RATE_READ=60   CAMPUS_STORE_RATE_WRITE=20   CAMPUS_STORE_RATE_ADD=10
 _RATE_LIMITS: dict[str, tuple[int, int]] = {
-    "default":      (60, 60),   # 60 calls/min for read tools
-    "update_stock": (20, 60),   # 20 writes/min
-    "add_product":  (10, 60),   # 10 adds/min
+    "default":          (_env_int("CAMPUS_STORE_RATE_READ",  60), 60),
+    "update_stock":     (_env_int("CAMPUS_STORE_RATE_WRITE", 20), 60),
+    "add_product":      (_env_int("CAMPUS_STORE_RATE_ADD",   10), 60),
+    "delete_product":   (_env_int("CAMPUS_STORE_RATE_WRITE", 20), 60),
+    "update_product_info": (_env_int("CAMPUS_STORE_RATE_WRITE", 20), 60),
 }
 
 # caller key → deque of timestamps
@@ -978,6 +989,216 @@ def add_product(
         "message": f"Product '{pid}' added successfully.",
         "product": new_product,
     }, indent=2)
+
+
+@mcp.tool()
+def delete_product(product_id: str, api_key: str = "") -> str:
+    """Remove a product from the campus store inventory permanently.
+
+    Requires a valid API key. Use with caution — this cannot be undone.
+
+    Args:
+        product_id: Product ID of the product to delete.
+        api_key: API key for authorisation.
+    """
+    rl_err = _check_rate_limit("delete_product")
+    if rl_err:
+        _audit("delete_product", {"product_id": product_id, "api_key": api_key}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
+    auth_error = _check_api_key(api_key)
+    if auth_error:
+        _audit("delete_product", {"product_id": product_id, "api_key": api_key}, "denied", auth_error)
+        return json.dumps({"error": auth_error})
+
+    product_id, san_err = _sanitize(product_id, "product_id")
+    if san_err:
+        _audit("delete_product", {"product_id": product_id, "api_key": api_key}, "error", san_err)
+        return json.dumps({"error": san_err})
+
+    pid = product_id.strip().lower()
+    if not pid:
+        _audit("delete_product", {"product_id": product_id, "api_key": api_key}, "error", "empty product_id")
+        return json.dumps({"error": "product_id cannot be empty."})
+
+    products = load_inventory()
+    original_count = len(products)
+    remaining = [p for p in products if p["id"].lower() != pid]
+
+    if len(remaining) == original_count:
+        _audit("delete_product", {"product_id": product_id, "api_key": api_key}, "error", "not found")
+        return json.dumps({
+            "error": f"Product '{product_id}' not found.",
+            "suggestion": "Use search_products or get_all_products to find valid product IDs.",
+        })
+
+    deleted = next(p for p in products if p["id"].lower() == pid)
+    save_inventory(remaining)
+    _audit("delete_product", {"product_id": pid, "api_key": api_key}, "ok", f"deleted '{pid}'")
+    return json.dumps({
+        "success": True,
+        "message": f"Product '{pid}' has been deleted.",
+        "deleted_product": {
+            "id": deleted["id"],
+            "name": deleted["name"],
+            "category": deleted["category"],
+        },
+    })
+
+
+@mcp.tool()
+def update_product_info(
+    product_id: str,
+    api_key: str = "",
+    name: str = "",
+    description: str = "",
+    price: float = 0.0,
+    member_price: float = 0.0,
+    sale_price: float = 0.0,
+    sale_ends: str = "",
+    category: str = "",
+    tags_json: str = "",
+    image_url: str = "",
+) -> str:
+    """Update metadata for an existing product (name, price, description, sale, tags, etc.).
+
+    Only fields you supply will be updated — omit a field to leave it unchanged.
+    Supply sale_price=0 to clear an active sale. Supply sale_ends='' to clear the sale end date.
+
+    Requires a valid API key set via the CAMPUS_STORE_API_KEY environment variable.
+
+    Args:
+        product_id: Product ID of the product to update.
+        api_key: API key for authorisation.
+        name: New display name (optional).
+        description: New description (optional).
+        price: New regular price — must be > 0 if supplied (optional).
+        member_price: New member price — set to 0 to clear (optional).
+        sale_price: New sale price — set to 0 to clear the sale (optional).
+        sale_ends: Sale end date as YYYY-MM-DD string — set to '' to clear (optional).
+        category: New category (optional).
+        tags_json: JSON array of new tags, e.g. '["sale","new"]' (optional).
+        image_url: New image URL (optional).
+    """
+    rl_err = _check_rate_limit("update_product_info")
+    if rl_err:
+        _audit("update_product_info", {"product_id": product_id, "api_key": api_key}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
+    auth_error = _check_api_key(api_key)
+    if auth_error:
+        _audit("update_product_info", {"product_id": product_id, "api_key": api_key}, "denied", auth_error)
+        return json.dumps({"error": auth_error})
+
+    product_id, san_err = _sanitize(product_id, "product_id")
+    if san_err:
+        _audit("update_product_info", {"product_id": product_id, "api_key": api_key}, "error", san_err)
+        return json.dumps({"error": san_err})
+
+    pid = product_id.strip().lower()
+    if not pid:
+        _audit("update_product_info", {"product_id": product_id, "api_key": api_key}, "error", "empty product_id")
+        return json.dumps({"error": "product_id cannot be empty."})
+
+    # Sanitize optional string fields (only if supplied)
+    for val, field in ((name, "name"), (description, "description"), (category, "category"),
+                       (image_url, "image_url"), (sale_ends, "sale_ends")):
+        if val:
+            _, ferr = _sanitize(val, field)
+            if ferr:
+                _audit("update_product_info", {"product_id": pid, "api_key": api_key}, "error", ferr)
+                return json.dumps({"error": ferr})
+
+    # Validate date format if supplied
+    if sale_ends:
+        import re as _re
+        if not _re.match(r"^\d{4}-\d{2}-\d{2}$", sale_ends):
+            err = "sale_ends must be in YYYY-MM-DD format, e.g. '2026-12-31'."
+            _audit("update_product_info", {"product_id": pid, "api_key": api_key}, "error", err)
+            return json.dumps({"error": err})
+
+    # Parse tags if supplied
+    tags = None
+    if tags_json:
+        try:
+            tags = json.loads(tags_json)
+            if not isinstance(tags, list):
+                raise ValueError
+        except (json.JSONDecodeError, ValueError):
+            err = "tags_json must be a valid JSON array, e.g. '[\"sale\",\"new\"]'."
+            _audit("update_product_info", {"product_id": pid, "api_key": api_key}, "error", err)
+            return json.dumps({"error": err})
+
+    products = load_inventory()
+    for product in products:
+        if product["id"].lower() == pid:
+            changes: dict[str, object] = {}
+
+            if name.strip():
+                product["name"] = name.strip()
+                changes["name"] = product["name"]
+            if description.strip():
+                product["description"] = description.strip()
+                changes["description"] = product["description"]
+            if category.strip():
+                product["category"] = category.strip().lower()
+                changes["category"] = product["category"]
+            if image_url.strip():
+                product["image_url"] = image_url.strip()
+                changes["image_url"] = product["image_url"]
+            if price > 0:
+                ferr = _sanitize_float(price, "price", 0.01, 99_999.0)
+                if ferr:
+                    _audit("update_product_info", {"product_id": pid, "api_key": api_key}, "error", ferr)
+                    return json.dumps({"error": ferr})
+                product["price"] = round(price, 2)
+                changes["price"] = product["price"]
+            if member_price > 0:
+                product["member_price"] = round(member_price, 2)
+                changes["member_price"] = product["member_price"]
+            elif member_price == 0 and "member_price" in product:
+                # explicit 0 clears member price
+                product["member_price"] = None
+                changes["member_price"] = None
+            if sale_price > 0:
+                ferr = _sanitize_float(sale_price, "sale_price", 0.01, 99_999.0)
+                if ferr:
+                    _audit("update_product_info", {"product_id": pid, "api_key": api_key}, "error", ferr)
+                    return json.dumps({"error": ferr})
+                product["sale_price"] = round(sale_price, 2)
+                changes["sale_price"] = product["sale_price"]
+            else:
+                # explicit 0 clears the sale
+                product["sale_price"] = None
+                product["sale_ends"] = None
+                changes["sale_price"] = None
+                changes["sale_ends"] = None
+            if sale_ends:
+                product["sale_ends"] = sale_ends
+                changes["sale_ends"] = sale_ends
+            if tags is not None:
+                product["tags"] = tags
+                changes["tags"] = tags
+
+            if not changes:
+                return json.dumps({
+                    "message": "No fields were updated. Supply at least one field to change.",
+                    "product_id": pid,
+                })
+
+            save_inventory(products)
+            _audit("update_product_info", {"product_id": pid, "api_key": api_key}, "ok", f"updated: {list(changes.keys())}")
+            return json.dumps({
+                "success": True,
+                "product_id": pid,
+                "updated_fields": changes,
+            }, indent=2)
+
+    _audit("update_product_info", {"product_id": pid, "api_key": api_key}, "error", "not found")
+    return json.dumps({
+        "error": f"Product '{product_id}' not found.",
+        "suggestion": "Use search_products or get_all_products to find valid product IDs.",
+    })
 
 
 # ---------------------------------------------------------------------------

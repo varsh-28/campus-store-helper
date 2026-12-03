@@ -12,3 +12,8 @@ env/
 
 # Bob workspace config (contains machine-specific absolute paths)
 .bob/
+
+# Runtime / logs
+audit.log
+audit.log.*
+*.tmp

@@ -1,212 +1,157 @@
 # Campus Store MCP Server
 
-A read-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server that lets AI assistants like **IBM Bob** answer questions about a campus store's inventory in real time.
+An AI-powered inventory backend for a campus merchandise store, built as a [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server in Python. It connects IBM Bob to a live product catalogue so students and staff can query and manage inventory through natural language.
 
 ---
 
-## What is this?
+## Features
 
-This project exposes a campus store's product catalogue as a set of AI-callable tools. Once registered, an AI assistant can answer questions like:
-
-- *"Is the large Campus Classic Hoodie in stock?"*
-- *"What's on sale right now?"*
-- *"Which items are running low on stock?"*
-- *"Show me everything in the drinkware category."*
-
----
-
-## Project Structure
-
-```
-campus-store/
-├── server.py          # MCP server — defines all tools
-├── inventory.json     # Product catalogue (23 products, 7 categories)
-├── requirements.txt   # Python dependencies
-└── README.md          # This file
-```
+- **16 MCP tools** — 12 read (open) + 4 write (API key protected)
+- **23 products** across 7 categories: hoodies, apparel, caps, stationery, drinkware, accessories, tech
+- **Security hardening** — constant-time auth, lockout, rate limiting, input sanitization, audit logging
+- **Two Bob personas** — Campus Store Assistant (students) and Store Admin (staff)
+- **Atomic writes** — inventory persisted safely via `.tmp`-swap pattern
 
 ---
 
-## Prerequisites
+## Quick start
 
-- **Python 3.11+** — [Download here](https://www.python.org/downloads/)
-  - During installation on Windows, check **"Add Python to PATH"**
-- **mcp** Python package (installed in Step 2 below)
-
----
-
-## Setup
-
-### Step 1 — Clone the repository
-
-```bash
-git clone https://github.com/varsh-28/campus-store-helper.git
-cd campus-store-helper
-```
-
-### Step 2 — Install dependencies
+### 1. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-> On Windows, if `pip` is not found, use:
-> ```bash
-> python -m pip install -r requirements.txt
-> ```
+### 2. Set the API key (protects write tools)
 
-### Step 3 — Verify the server works
+Generate a secure key:
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
 
-Run the smoke test to confirm everything loads correctly:
+Then set it in `C:\Users\<you>\.bob\mcp.json` under `env`:
+```json
+"env": {
+  "CAMPUS_STORE_API_KEY": "your-generated-key-here"
+}
+```
+
+> Without a key the server runs in **open mode** — write tools are unprotected. Never deploy open mode on a shared machine.
+
+### 3. Run the server manually (optional — Bob starts it automatically)
 
 ```bash
-python -c "
-import json
-from server import load_inventory, search_products, get_product_stock
-
-products = load_inventory()
-print('Products loaded:', len(products))
-
-result = json.loads(search_products('hoodie'))
-print('Hoodie search results:', len(result))
-
-result = json.loads(get_product_stock('hoodie-classic', 'L-Black'))
-print('L-Black stock:', result['stock_level'])
-"
+python server.py
 ```
 
-Expected output:
-```
-Products loaded: 23
-Hoodie search results: 2
-L-Black stock: 25
-```
+### 4. Register with Bob
 
----
-
-## Registering with IBM Bob
-
-To use this server as a live MCP tool inside IBM Bob:
-
-### Step 1 — Create the Bob workspace config
-
-Create a file at `.bob/mcp.json` inside the project folder:
-
+Ensure `~/.bob/mcp.json` has the `campus-store` entry (already done if you followed setup):
 ```json
 {
   "mcpServers": {
     "campus-store": {
-      "command": "C:\\Users\\<YourName>\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
-      "args": ["C:\\full\\path\\to\\campus-store\\server.py"]
+      "command": "py",
+      "args": ["C:\\path\\to\\campus-store\\server.py"],
+      "env": { "CAMPUS_STORE_API_KEY": "your-key" }
     }
   }
 }
 ```
 
-> Replace `<YourName>` and the path to `server.py` with your actual values.
->
-> **Tip:** Use the full absolute path for both `command` and `args` to ensure Bob can find them regardless of its working directory.
-
-### Step 2 — Reload Bob
-
-1. Open **Bob Settings** (gear icon in the Bob panel)
-2. Navigate to **MCP**
-3. Click the **🔄 refresh** button
-
-You should see **campus-store** listed with status 🟢 **Connected** and all 14 tools visible.
-
-### Step 3 — Test it
-
-Ask Bob directly in chat:
-
-> *"Search the campus store for notebooks"*
-> *"What categories does the campus store have?"*
-> *"Show me products with low stock"*
+Reload Bob (`Ctrl+Shift+P` → **Developer: Reload Window**) and confirm the plug icon shows `campus-store` with a green dot.
 
 ---
 
-## Available Tools
+## Tool reference
 
-### Read tools
+### Read tools (no auth required)
 
 | Tool | Description |
-|------|-------------|
-| `search_products(query)` | Free-text search across name, category, description, and tags |
-| `get_product_stock(product_id, variant?)` | Stock level for a product, optionally filtered by variant |
-| `get_product_info(product_id)` | Full details: price, variants, rating, discounts, related products |
-| `list_categories()` | All available categories with product counts |
-| `get_products_by_category(category)` | All products in a given category |
-| `get_low_stock(threshold?)` | Variants at or below a stock threshold (default: 5) |
-| `get_all_products()` | Full catalogue summary |
-| `get_sale_items()` | All products currently on sale, sorted by saving % |
-| `get_price_range(min_price?, max_price?)` | Products whose effective price falls within a range |
-| `get_recommended(product_id)` | Related products for a given item |
-| `get_new_arrivals()` | All products tagged as new arrivals |
-| `get_bestsellers()` | All products tagged as bestsellers, sorted by rating |
+|---|---|
+| `search_products` | Keyword search across name, category, description, tags |
+| `get_product_info` | Full product details including all pricing tiers |
+| `get_product_stock` | Stock levels by product and optional variant |
+| `list_categories` | All categories with product counts |
+| `get_products_by_category` | All products in a category (partial match supported) |
+| `get_all_products` | Full catalogue summary |
+| `get_sale_items` | Products currently on sale, sorted by saving % |
+| `get_price_range` | Products within a budget (uses sale price when lower) |
+| `get_recommended` | Related products for a given item |
+| `get_new_arrivals` | Products tagged `new` |
+| `get_bestsellers` | Products tagged `bestseller`, sorted by rating |
+| `get_low_stock` | Variants at or below a stock threshold |
 
-### Write tools (require API key)
-
-> Set the `CAMPUS_STORE_API_KEY` environment variable before starting the server, then pass the same value as the `api_key` argument.
+### Write tools (API key required)
 
 | Tool | Description |
-|------|-------------|
-| `update_stock(product_id, variant, quantity, api_key)` | Set the stock level for a specific variant |
-| `add_product(product_id, name, category, …, api_key)` | Add a new product to the inventory |
+|---|---|
+| `update_stock` | Set stock quantity for a specific product variant |
+| `add_product` | Add a brand-new product to the catalogue |
+| `update_product_info` | Update price, description, sale, tags, etc. for existing product |
+| `delete_product` | Permanently remove a product from the catalogue |
 
 ---
 
-## Inventory Overview
+## Bob modes
 
-| Category | Products |
-|----------|---------|
-| `hoodies` | Campus Classic Hoodie, Campus Zip-Up Hoodie |
-| `apparel` | Campus Logo T-Shirt, Campus Sweatpants, Campus Varsity Jacket |
-| `caps` | Campus Snapback Cap, Campus Dad Cap |
-| `stationery` | Campus Notebook A5, Campus Notebook A4, Campus Pen Set, Campus Highlighter Set |
-| `drinkware` | Campus Water Bottle 500ml, Campus Water Bottle 1L, Campus Ceramic Mug |
-| `accessories` | Campus Tote Bag, Campus Lanyard, Campus Keychain, Campus Sticker Pack, Campus Backpack 25L, Campus Art Poster |
-| `tech` | Campus USB Drive 32GB, Campus Mousepad, Campus Phone Stand |
-
-Each product includes:
-- Colour and size **variants**
-- Regular, **member**, **bulk**, and **sale** pricing
-- **Rating**, **tags**, **SKU**, **image URL**, and **related products**
+| Mode | Purpose | Slug |
+|---|---|---|
+| **Campus Store Assistant** | Student-facing — browse, search, check stock, find deals | `campus-store-assistant` |
+| **Store Admin** | Staff-facing — update stock, add/edit/delete products | `store-admin` |
 
 ---
 
-## Adding New Products
+## Configuration via environment variables
 
-Edit [`inventory.json`](inventory.json) and add an entry to the `"products"` array:
+| Variable | Default | Description |
+|---|---|---|
+| `CAMPUS_STORE_API_KEY` | *(empty — open mode)* | Secret key for write tool auth |
+| `CAMPUS_STORE_RATE_READ` | `60` | Max read tool calls per 60s |
+| `CAMPUS_STORE_RATE_WRITE` | `20` | Max write tool calls per 60s |
+| `CAMPUS_STORE_RATE_ADD` | `10` | Max `add_product` calls per 60s |
 
-```json
-{
-  "id": "your-product-id",
-  "name": "Product Name",
-  "category": "category-name",
-  "description": "Short description.",
-  "price": 19.99,
-  "member_price": 16.99,
-  "bulk_price": { "quantity": 10, "price": 15.99 },
-  "sale_price": null,
-  "sale_ends": null,
-  "sku": "SKU-001",
-  "image_url": "https://example.com/image.jpg",
-  "rating": 4.5,
-  "tags": ["tag1", "tag2"],
-  "related_products": ["other-product-id"],
-  "variants": [
-    { "name": "S", "attribute": "size" }
-  ],
-  "stock": {
-    "S": 10
-  }
-}
+---
+
+## Security
+
+- **Constant-time key comparison** via `hmac.compare_digest` — prevents timing attacks
+- **Lockout** after 10 failed auth attempts (5-minute cooldown, auto-resets)
+- **Rate limiting** — sliding-window per tool, thread-safe
+- **Input sanitization** — control characters stripped, 500-char field length cap
+- **Inventory schema validation** on every load — catches corrupt JSON before it reaches tools
+- **Audit logging** to `audit.log` — every tool call logged with outcome; `api_key` always redacted
+- **Rotating log** — capped at 5 MB × 5 backups (~25 MB max)
+
+---
+
+## Project structure
+
+```
+campus-store/
+├── server.py          # MCP server — all 16 tools
+├── inventory.json     # Product catalogue (source of truth)
+├── requirements.txt   # Python dependencies
+├── audit.log          # Runtime audit log (git-ignored)
+├── .bob/
+│   └── custom_modes.yaml   # Bob persona definitions
+└── README.md
 ```
 
-No server restart is needed — `inventory.json` is read fresh on every tool call.
-
 ---
 
-## License
+## Example interactions
 
-MIT
+### As a student (Campus Store Assistant mode)
+
+> *"Do you have hoodies in size L?"* → `get_product_stock`  
+> *"What's on sale right now?"* → `get_sale_items`  
+> *"What can I buy for under $15?"* → `get_price_range`  
+> *"What goes with this backpack?"* → `get_recommended`  
+
+### As staff (Store Admin mode)
+
+> *"Update hoodie-classic L-Black stock to 50"* → `update_stock`  
+> *"Put the zip hoodie on sale at $39.99 until 2026-12-31"* → `update_product_info`  
+> *"Add a new Campus Polo shirt"* → `add_product`  
+> *"Delete the sticker-pack product"* → `delete_product`  
