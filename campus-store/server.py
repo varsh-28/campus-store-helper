@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
-"""Campus Store MCP Server — inventory tools with API key auth."""
+"""Campus Store MCP Server — inventory tools with security hardening."""
 
+import collections
+import hashlib
+import hmac
 import json
+import logging
 import os
+import re
+import threading
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 try:
@@ -11,22 +19,196 @@ except ImportError:
     from mcp.server.fastmcp import FastMCP  # mcp v1
 
 # ---------------------------------------------------------------------------
-# API key authentication
+# Audit logger
 # ---------------------------------------------------------------------------
 
-# Set the CAMPUS_STORE_API_KEY environment variable to enable auth.
-# If the variable is not set, the server runs in open mode (no key required).
+LOG_PATH = Path(__file__).parent / "audit.log"
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(message)s",
+)
+_audit_logger = logging.getLogger("campus-store.audit")
+_audit_handler = logging.FileHandler(LOG_PATH, encoding="utf-8")
+_audit_handler.setFormatter(logging.Formatter("%(message)s"))
+_audit_logger.addHandler(_audit_handler)
+_audit_logger.propagate = False  # don't double-log to stderr
+
+
+def _audit(tool: str, args: dict, outcome: str, detail: str = "") -> None:
+    """Write a structured audit log entry."""
+    # Redact api_key from logged args
+    safe_args = {k: ("***" if k == "api_key" else v) for k, v in args.items()}
+    entry = {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "tool": tool,
+        "args": safe_args,
+        "outcome": outcome,  # "ok" | "error" | "denied" | "rate_limited"
+        "detail": detail,
+    }
+    _audit_logger.info(json.dumps(entry))
+
+
+# ---------------------------------------------------------------------------
+# Rate limiting  (sliding-window, in-process, thread-safe)
+# ---------------------------------------------------------------------------
+
+# Limits: (max_calls, window_seconds)
+_RATE_LIMITS: dict[str, tuple[int, int]] = {
+    "default":      (60, 60),   # 60 calls/min for read tools
+    "update_stock": (20, 60),   # 20 writes/min
+    "add_product":  (10, 60),   # 10 adds/min
+}
+
+# caller key → deque of timestamps
+_rate_buckets: dict[str, collections.deque] = collections.defaultdict(collections.deque)
+_rate_lock = threading.Lock()
+
+
+def _check_rate_limit(tool: str, caller: str = "default") -> str | None:
+    """Return an error string if rate limit exceeded, else None."""
+    max_calls, window = _RATE_LIMITS.get(tool, _RATE_LIMITS["default"])
+    bucket_key = f"{caller}:{tool}"
+    now = time.monotonic()
+    cutoff = now - window
+    with _rate_lock:
+        dq = _rate_buckets[bucket_key]
+        # Evict timestamps outside the window
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if len(dq) >= max_calls:
+            return (
+                f"Rate limit exceeded for '{tool}': "
+                f"max {max_calls} calls per {window}s. Please wait and retry."
+            )
+        dq.append(now)
+    return None
+
+
+# ---------------------------------------------------------------------------
+# API key authentication  (constant-time comparison + lockout)
+# ---------------------------------------------------------------------------
+
+# Set CAMPUS_STORE_API_KEY in the environment to enable auth.
+# Without it the server runs in open mode (dev/local only).
 _API_KEY = os.environ.get("CAMPUS_STORE_API_KEY", "")
 
+# Failed auth tracking: ip/caller → (fail_count, first_fail_ts)
+_auth_failures: dict[str, list] = collections.defaultdict(lambda: [0, 0.0])
+_auth_lock = threading.Lock()
+_MAX_AUTH_FAILURES = 10        # lock out after this many consecutive failures
+_AUTH_LOCKOUT_SECONDS = 300    # 5-minute lockout window
 
-def _check_api_key(api_key: str) -> str | None:
-    """Return an error string if the key is wrong, or None if auth passes."""
+
+def _check_api_key(api_key: str, caller: str = "default") -> str | None:
+    """Return an error string if the key is wrong, else None.
+
+    Uses constant-time comparison to prevent timing attacks.
+    Locks out callers after repeated failures.
+    """
     if not _API_KEY:
-        return None  # Auth not configured — open mode
+        return None  # Auth not configured — open/dev mode
+
+    with _auth_lock:
+        record = _auth_failures[caller]
+        fail_count, first_fail_ts = record
+        # Check lockout
+        if fail_count >= _MAX_AUTH_FAILURES:
+            elapsed = time.monotonic() - first_fail_ts
+            if elapsed < _AUTH_LOCKOUT_SECONDS:
+                remaining = int(_AUTH_LOCKOUT_SECONDS - elapsed)
+                return f"Too many failed attempts. Try again in {remaining}s."
+            else:
+                # Reset after lockout period
+                record[0] = 0
+                record[1] = 0.0
+
     if not api_key:
         return "API key required. Pass your key in the api_key argument."
-    if api_key != _API_KEY:
+
+    # Constant-time comparison — prevents timing side-channel
+    expected = _API_KEY.encode()
+    provided = api_key.encode()
+    if not hmac.compare_digest(
+        hashlib.sha256(expected).digest(),
+        hashlib.sha256(provided).digest(),
+    ):
+        with _auth_lock:
+            record = _auth_failures[caller]
+            if record[0] == 0:
+                record[1] = time.monotonic()
+            record[0] += 1
         return "Invalid API key."
+
+    # Success — reset failure counter
+    with _auth_lock:
+        _auth_failures[caller] = [0, 0.0]
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Input sanitization
+# ---------------------------------------------------------------------------
+
+_MAX_STRING_LEN = 500          # max length for any string argument
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # keep \t \n \r
+
+
+def _sanitize(value: str, field: str = "input") -> tuple[str, str | None]:
+    """Strip dangerous characters and enforce length limits.
+
+    Returns (cleaned_value, error_or_None).
+    """
+    if not isinstance(value, str):
+        return str(value), None
+    if len(value) > _MAX_STRING_LEN:
+        return "", f"'{field}' exceeds maximum length of {_MAX_STRING_LEN} characters."
+    cleaned = _CONTROL_CHAR_RE.sub("", value).strip()
+    return cleaned, None
+
+
+def _sanitize_int(value: int, field: str, min_val: int = 0, max_val: int = 10_000) -> str | None:
+    """Validate integer is within allowed range."""
+    if not isinstance(value, int) or isinstance(value, bool):
+        return f"'{field}' must be an integer."
+    if value < min_val or value > max_val:
+        return f"'{field}' must be between {min_val} and {max_val}."
+    return None
+
+
+def _sanitize_float(value: float, field: str, min_val: float = 0.0, max_val: float = 99_999.0) -> str | None:
+    """Validate float is within allowed range."""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return f"'{field}' must be a number."
+    if value < min_val or value > max_val:
+        return f"'{field}' must be between {min_val} and {max_val}."
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Inventory schema validation
+# ---------------------------------------------------------------------------
+
+_REQUIRED_PRODUCT_FIELDS = {"id", "name", "category", "price"}
+
+
+def _validate_inventory(products: list) -> str | None:
+    """Return an error string if any product is malformed, else None."""
+    if not isinstance(products, list):
+        return "inventory.json 'products' must be an array."
+    seen_ids: set[str] = set()
+    for i, p in enumerate(products):
+        if not isinstance(p, dict):
+            return f"Product at index {i} is not an object."
+        missing = _REQUIRED_PRODUCT_FIELDS - p.keys()
+        if missing:
+            return f"Product at index {i} missing required fields: {missing}."
+        pid = p.get("id", "")
+        if pid in seen_ids:
+            return f"Duplicate product ID '{pid}' at index {i}."
+        seen_ids.add(pid)
+        if not isinstance(p.get("price"), (int, float)):
+            return f"Product '{pid}' has invalid price."
     return None
 
 
@@ -41,7 +223,11 @@ def load_inventory() -> list[dict]:
     """Load and return the products list from inventory.json."""
     with INVENTORY_PATH.open(encoding="utf-8") as f:
         data = json.load(f)
-    return data["products"]
+    products = data["products"]
+    err = _validate_inventory(products)
+    if err:
+        raise ValueError(f"inventory.json validation failed: {err}")
+    return products
 
 
 def save_inventory(products: list[dict]) -> None:
@@ -74,8 +260,19 @@ def search_products(query: str) -> str:
     Args:
         query: Free-text search term, e.g. 'hoodie', 'cap', 'notebook'.
     """
+    rl_err = _check_rate_limit("search_products")
+    if rl_err:
+        _audit("search_products", {"query": query}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
+    query, san_err = _sanitize(query, "query")
+    if san_err:
+        _audit("search_products", {"query": query}, "error", san_err)
+        return json.dumps({"error": san_err})
+
     q = query.lower().strip()
     if not q:
+        _audit("search_products", {"query": query}, "error", "empty query")
         return json.dumps({"error": "Search query cannot be empty."})
     results = []
     for product in load_inventory():
@@ -97,10 +294,12 @@ def search_products(query: str) -> str:
                 "tags": product.get("tags", []),
             })
     if not results:
+        _audit("search_products", {"query": query}, "ok", "no results")
         return json.dumps({
             "results": [],
             "message": f"No products found matching '{query}'. Try a broader term or use list_categories to browse.",
         })
+    _audit("search_products", {"query": query}, "ok", f"{len(results)} results")
     return json.dumps({"results": results, "count": len(results)}, indent=2)
 
 
@@ -115,8 +314,21 @@ def get_product_stock(product_id: str, variant: str = "") -> str:
         product_id: Product ID as returned by search_products.
         variant: Optional variant name (size, colour, style).
     """
+    rl_err = _check_rate_limit("get_product_stock")
+    if rl_err:
+        _audit("get_product_stock", {"product_id": product_id, "variant": variant}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
+    product_id, e1 = _sanitize(product_id, "product_id")
+    variant, e2 = _sanitize(variant, "variant")
+    if e1 or e2:
+        err = e1 or e2
+        _audit("get_product_stock", {"product_id": product_id, "variant": variant}, "error", err)
+        return json.dumps({"error": err})
+
     pid = product_id.strip().lower()
     if not pid:
+        _audit("get_product_stock", {"product_id": product_id, "variant": variant}, "error", "empty product_id")
         return json.dumps({"error": "product_id cannot be empty."})
     for product in load_inventory():
         if product["id"].lower() == pid:
@@ -155,6 +367,7 @@ def get_product_stock(product_id: str, variant: str = "") -> str:
                 "total_units": sum(stock.values()),
                 "out_of_stock_variants": [k for k, v in stock.items() if v == 0],
             })
+    _audit("get_product_stock", {"product_id": product_id, "variant": variant}, "error", "not found")
     return json.dumps({
         "error": f"Product '{product_id}' not found.",
         "suggestion": "Use search_products or get_all_products to find valid product IDs.",
@@ -171,8 +384,19 @@ def get_product_info(product_id: str) -> str:
     Args:
         product_id: Product ID as returned by search_products.
     """
+    rl_err = _check_rate_limit("get_product_info")
+    if rl_err:
+        _audit("get_product_info", {"product_id": product_id}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
+    product_id, san_err = _sanitize(product_id, "product_id")
+    if san_err:
+        _audit("get_product_info", {"product_id": product_id}, "error", san_err)
+        return json.dumps({"error": san_err})
+
     pid = product_id.strip().lower()
     if not pid:
+        _audit("get_product_info", {"product_id": product_id}, "error", "empty product_id")
         return json.dumps({"error": "product_id cannot be empty."})
     for product in load_inventory():
         if product["id"].lower() == pid:
@@ -195,7 +419,9 @@ def get_product_info(product_id: str) -> str:
             }
             # Annotate whether it is currently on sale
             result["on_sale"] = result["sale_price"] is not None
+            _audit("get_product_info", {"product_id": product_id}, "ok")
             return json.dumps(result, indent=2)
+    _audit("get_product_info", {"product_id": product_id}, "error", "not found")
     return json.dumps({
         "error": f"Product '{product_id}' not found.",
         "suggestion": "Use search_products or get_all_products to find valid product IDs.",
@@ -208,6 +434,11 @@ def list_categories() -> str:
 
     Use this to discover what types of products are sold before searching.
     """
+    rl_err = _check_rate_limit("list_categories")
+    if rl_err:
+        _audit("list_categories", {}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+    _audit("list_categories", {}, "ok")
     categories: dict[str, int] = {}
     for product in load_inventory():
         cat = product["category"]
@@ -226,7 +457,18 @@ def get_products_by_category(category: str) -> str:
         category: Category name, e.g. 'hoodies', 'apparel', 'stationery', 'drinkware',
                   'accessories', 'tech', 'caps'. Partial matches are supported.
     """
+    rl_err = _check_rate_limit("get_products_by_category")
+    if rl_err:
+        _audit("get_products_by_category", {"category": category}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
+    category, san_err = _sanitize(category, "category")
+    if san_err:
+        _audit("get_products_by_category", {"category": category}, "error", san_err)
+        return json.dumps({"error": san_err})
+
     if not category.strip():
+        _audit("get_products_by_category", {"category": category}, "error", "empty category")
         return json.dumps({"error": "category cannot be empty. Use list_categories to see available categories."})
     cat = category.lower().strip()
     results = []
@@ -262,8 +504,15 @@ def get_low_stock(threshold: int = 5) -> str:
     Args:
         threshold: Stock level at or below which a variant is considered low stock. Default is 5.
     """
-    if threshold < 0:
-        return json.dumps({"error": "threshold must be 0 or greater."})
+    rl_err = _check_rate_limit("get_low_stock")
+    if rl_err:
+        _audit("get_low_stock", {"threshold": threshold}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
+    int_err = _sanitize_int(threshold, "threshold", min_val=0, max_val=10_000)
+    if int_err:
+        _audit("get_low_stock", {"threshold": threshold}, "error", int_err)
+        return json.dumps({"error": int_err})
     low = []
     for product in load_inventory():
         for variant, qty in product.get("stock", {}).items():
@@ -289,6 +538,11 @@ def get_all_products() -> str:
     Includes ID, name, category, price, rating, and tags for each product.
     Use when you need a full catalogue overview.
     """
+    rl_err = _check_rate_limit("get_all_products")
+    if rl_err:
+        _audit("get_all_products", {}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+    _audit("get_all_products", {}, "ok")
     results = []
     for product in load_inventory():
         results.append({
@@ -313,6 +567,11 @@ def get_sale_items() -> str:
 
     Use when a student asks 'what's on sale?', 'any discounts?', or 'show me deals'.
     """
+    rl_err = _check_rate_limit("get_sale_items")
+    if rl_err:
+        _audit("get_sale_items", {}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+    _audit("get_sale_items", {}, "ok")
     sales = []
     for product in load_inventory():
         if product.get("sale_price") is not None:
@@ -347,12 +606,21 @@ def get_price_range(min_price: float = 0.0, max_price: float = 9999.0) -> str:
         min_price: Minimum price (inclusive). Defaults to 0.
         max_price: Maximum price (inclusive). Defaults to no upper limit.
     """
-    if min_price < 0:
-        return json.dumps({"error": "min_price cannot be negative."})
-    if max_price < 0:
-        return json.dumps({"error": "max_price cannot be negative."})
+    rl_err = _check_rate_limit("get_price_range")
+    if rl_err:
+        _audit("get_price_range", {"min_price": min_price, "max_price": max_price}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
+    for val, field in ((min_price, "min_price"), (max_price, "max_price")):
+        ferr = _sanitize_float(val, field, min_val=0.0, max_val=99_999.0)
+        if ferr:
+            _audit("get_price_range", {"min_price": min_price, "max_price": max_price}, "error", ferr)
+            return json.dumps({"error": ferr})
+
     if min_price > max_price:
-        return json.dumps({"error": f"min_price ({min_price}) cannot be greater than max_price ({max_price})."})
+        err = f"min_price ({min_price}) cannot be greater than max_price ({max_price})."
+        _audit("get_price_range", {"min_price": min_price, "max_price": max_price}, "error", err)
+        return json.dumps({"error": err})
 
     results = []
     for product in load_inventory():
@@ -396,8 +664,19 @@ def get_recommended(product_id: str) -> str:
     Args:
         product_id: Product ID as returned by search_products.
     """
+    rl_err = _check_rate_limit("get_recommended")
+    if rl_err:
+        _audit("get_recommended", {"product_id": product_id}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
+    product_id, san_err = _sanitize(product_id, "product_id")
+    if san_err:
+        _audit("get_recommended", {"product_id": product_id}, "error", san_err)
+        return json.dumps({"error": san_err})
+
     pid = product_id.strip().lower()
     if not pid:
+        _audit("get_recommended", {"product_id": product_id}, "error", "empty product_id")
         return json.dumps({"error": "product_id cannot be empty."})
 
     # Find the source product
@@ -451,6 +730,11 @@ def get_new_arrivals() -> str:
 
     Use when a student asks 'what's new?', 'any new products?', or 'show me new items'.
     """
+    rl_err = _check_rate_limit("get_new_arrivals")
+    if rl_err:
+        _audit("get_new_arrivals", {}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+    _audit("get_new_arrivals", {}, "ok")
     new_items = []
     for product in load_inventory():
         if "new" in [t.lower() for t in product.get("tags", [])]:
@@ -475,6 +759,11 @@ def get_bestsellers() -> str:
 
     Use when a student asks 'what's popular?', 'best sellers?', or 'what do people love?'.
     """
+    rl_err = _check_rate_limit("get_bestsellers")
+    if rl_err:
+        _audit("get_bestsellers", {}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+    _audit("get_bestsellers", {}, "ok")
     hits = []
     for product in load_inventory():
         if "bestseller" in [t.lower() for t in product.get("tags", [])]:
@@ -509,15 +798,31 @@ def update_stock(product_id: str, variant: str, quantity: int, api_key: str = ""
         quantity: New stock quantity. Must be 0 or greater.
         api_key: API key for authorisation.
     """
+    rl_err = _check_rate_limit("update_stock")
+    if rl_err:
+        _audit("update_stock", {"product_id": product_id, "variant": variant, "quantity": quantity, "api_key": api_key}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
     auth_error = _check_api_key(api_key)
     if auth_error:
+        _audit("update_stock", {"product_id": product_id, "variant": variant, "quantity": quantity, "api_key": api_key}, "denied", auth_error)
         return json.dumps({"error": auth_error})
 
-    if quantity < 0:
-        return json.dumps({"error": "quantity must be 0 or greater."})
+    product_id, e1 = _sanitize(product_id, "product_id")
+    variant, e2 = _sanitize(variant, "variant")
+    if e1 or e2:
+        err = e1 or e2
+        _audit("update_stock", {"product_id": product_id, "variant": variant, "quantity": quantity, "api_key": api_key}, "error", err)
+        return json.dumps({"error": err})
+
+    int_err = _sanitize_int(quantity, "quantity", min_val=0, max_val=100_000)
+    if int_err:
+        _audit("update_stock", {"product_id": product_id, "variant": variant, "quantity": quantity, "api_key": api_key}, "error", int_err)
+        return json.dumps({"error": int_err})
 
     pid = product_id.strip().lower()
     if not pid or not variant.strip():
+        _audit("update_stock", {"product_id": product_id, "variant": variant, "quantity": quantity, "api_key": api_key}, "error", "missing fields")
         return json.dumps({"error": "product_id and variant are required."})
 
     products = load_inventory()
@@ -536,6 +841,7 @@ def update_stock(product_id: str, variant: str, quantity: int, api_key: str = ""
             old_qty = stock[matched_key]
             product["stock"][matched_key] = quantity
             save_inventory(products)
+            _audit("update_stock", {"product_id": product_id, "variant": matched_key, "quantity": quantity, "api_key": api_key}, "ok", f"{old_qty} -> {quantity}")
             return json.dumps({
                 "success": True,
                 "product_id": product["id"],
@@ -544,6 +850,7 @@ def update_stock(product_id: str, variant: str, quantity: int, api_key: str = ""
                 "old_stock": old_qty,
                 "new_stock": quantity,
             })
+    _audit("update_stock", {"product_id": product_id, "variant": variant, "quantity": quantity, "api_key": api_key}, "error", "product not found")
     return json.dumps({
         "error": f"Product '{product_id}' not found.",
         "suggestion": "Use search_products or get_all_products to find valid product IDs.",
@@ -583,13 +890,35 @@ def add_product(
         image_url: Optional URL to product image.
         tags_json: Optional JSON array of tags, e.g. '["new","cotton"]'.
     """
+    rl_err = _check_rate_limit("add_product")
+    if rl_err:
+        _audit("add_product", {"product_id": product_id, "api_key": api_key}, "rate_limited", rl_err)
+        return json.dumps({"error": rl_err})
+
     auth_error = _check_api_key(api_key)
     if auth_error:
+        _audit("add_product", {"product_id": product_id, "api_key": api_key}, "denied", auth_error)
         return json.dumps({"error": auth_error})
+
+    # Sanitize all string inputs
+    for val, field in (
+        (product_id, "product_id"), (name, "name"), (category, "category"),
+        (description, "description"), (sku, "sku"), (image_url, "image_url"),
+    ):
+        _, san_err = _sanitize(val, field)
+        if san_err:
+            _audit("add_product", {"product_id": product_id, "api_key": api_key}, "error", san_err)
+            return json.dumps({"error": san_err})
+
+    ferr = _sanitize_float(price, "price", min_val=0.01, max_val=99_999.0)
+    if ferr:
+        _audit("add_product", {"product_id": product_id, "api_key": api_key}, "error", ferr)
+        return json.dumps({"error": ferr})
 
     # Validate required fields
     pid = product_id.strip().lower()
     if not pid or not name.strip() or not category.strip():
+        _audit("add_product", {"product_id": product_id, "api_key": api_key}, "error", "missing required fields")
         return json.dumps({"error": "product_id, name, and category are required."})
     if price <= 0:
         return json.dumps({"error": "price must be greater than 0."})
@@ -643,7 +972,7 @@ def add_product(
 
     products.append(new_product)
     save_inventory(products)
-
+    _audit("add_product", {"product_id": pid, "api_key": api_key}, "ok", f"added '{pid}'")
     return json.dumps({
         "success": True,
         "message": f"Product '{pid}' added successfully.",
